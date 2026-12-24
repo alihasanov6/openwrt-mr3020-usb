@@ -40,7 +40,6 @@ jobs:
           CONFIG_PACKAGE_kmod-usb2=y
           CONFIG_PACKAGE_kmod-usb-ehci=y
           CONFIG_PACKAGE_kmod-usb-chipidea2=y
-          CONFIG_USB_CHIPIDEA_HOST=y
 
           # WiFi driver for TL-WN722N v1 (AR9271)
           CONFIG_PACKAGE_kmod-ath9k-htc=y
@@ -62,7 +61,7 @@ jobs:
               echo "CONFIG_USB_CHIPIDEA_HOST=y" >> "$f"
             fi
           done
-          make olddefconfig
+          make -j1 V=sc olddefconfig || true
 
       - name: Verify .config and kernel config
         run: |
@@ -87,9 +86,7 @@ jobs:
         if: always()
         run: |
           cd openwrt
-          echo "=== actual built kernel .config ==="
           grep -E "USB_CHIPIDEA|USB_EHCI" build_dir/*/linux-ath79_tiny/linux-*/.config 2>/dev/null || true
-          echo "=== bin/targets ==="
           find bin/targets/ -type f -ls 2>/dev/null || true
 
       - name: Upload firmware artifacts (success)
