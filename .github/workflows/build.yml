@@ -53,7 +53,7 @@ jobs:
           EOF
           make defconfig
 
-      - name: Force CONFIG_USB_CHIPIDEA_HOST in kernel config
+      - name: Force CONFIG_USB_CHIPIDEA_HOST in kernel target configs
         run: |
           cd openwrt
           for f in target/linux/ath79/config-* target/linux/ath79/tiny/config-*; do
@@ -62,22 +62,38 @@ jobs:
               echo "CONFIG_USB_CHIPIDEA_HOST=y" >> "$f"
             fi
           done
+          make olddefconfig
+
+      - name: Verify .config and kernel config
+        run: |
+          cd openwrt
+          echo "=== openwrt/.config ==="
+          grep -E "MR3020|CHIPIDEA|ATH9K_HTC|USB_EHCI|LUCI" .config || true
+          echo "=== kernel target configs ==="
+          grep -rn "USB_CHIPIDEA_HOST" target/linux/ath79/ || true
 
       - name: Download sources
         run: |
           cd openwrt
           make download -j$(nproc)
 
-      - name: Compile firmware
+      - name: Compile firmware with full log
         run: |
           cd openwrt
-          make -j$(nproc) V=s || make -j1 V=s
+          set -o pipefail
+          make -j$(nproc) V=s 2>&1 | tee build.log || make -j1 V=s 2>&1 | tee -a build.log
 
-      - name: Check built images
+      - name: Verify built kernel .config & list images
+        if: always()
         run: |
-          find openwrt/bin/targets/ -type f -ls || true
+          cd openwrt
+          echo "=== actual built kernel .config ==="
+          grep -E "USB_CHIPIDEA|USB_EHCI" build_dir/*/linux-ath79_tiny/linux-*/.config 2>/dev/null || true
+          echo "=== bin/targets ==="
+          find bin/targets/ -type f -ls 2>/dev/null || true
 
-      - name: Upload firmware artifacts
+      - name: Upload firmware artifacts (success)
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: mr3020-v1-usb-firmware
@@ -86,3 +102,14 @@ jobs:
             openwrt/bin/targets/ath79/*/*sysupgrade*.bin
             openwrt/bin/targets/ath79/*/*factory*.bin
             openwrt/bin/targets/ath79/*/profiles.json
+
+      - name: Upload diagnostics & logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mr3020-v1-build-diagnostics
+          if-no-files-found: ignore
+          path: |
+            openwrt/build.log
+            openwrt/.config
+            openwrt/bin/targets/ath79/*/*.bin
